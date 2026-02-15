@@ -1,0 +1,234 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>My Habit Tracker</title>
+
+    <!-- iOS Web App Settings -->
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="Habits">
+
+    <style>
+        :root {
+            --primary: #4a90e2;
+            --bg: #f4f4f9;
+            --card: #ffffff;
+            --text: #333;
+        }
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+            background-color: var(--bg);
+            color: var(--text);
+            padding: 20px;
+            margin: 0;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+        }
+        h1 { margin-bottom: 20px; font-size: 1.5rem; }
+        .date-display { font-size: 1.1rem; color: #666; margin-bottom: 20px; }
+        
+        .habit-container {
+            width: 100%;
+            max-width: 400px;
+            display: grid;
+            gap: 12px;
+        }
+
+        .habit-card {
+            background: var(--card);
+            padding: 15px;
+            border-radius: 12px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            box-shadow: 0 2px 5px rgba(0,0,0,0.05);
+            transition: transform 0.1s ease;
+        }
+        
+        .habit-card:active { transform: scale(0.98); }
+
+        .habit-info { display: flex; flex-direction: column; }
+        .habit-name { font-weight: 600; font-size: 1rem; }
+        .habit-streak { font-size: 0.8rem; color: #888; margin-top: 4px; }
+
+        /* Custom Checkbox */
+        .checkbox-wrapper {
+            position: relative;
+            width: 32px;
+            height: 32px;
+        }
+        input[type="checkbox"] {
+            appearance: none;
+            width: 100%;
+            height: 100%;
+            border: 2px solid #ddd;
+            border-radius: 50%;
+            cursor: pointer;
+            transition: 0.2s;
+        }
+        input[type="checkbox"]:checked {
+            background-color: var(--primary);
+            border-color: var(--primary);
+            background-image: url("data:image/svg+xml,%3csvg viewBox='0 0 16 16' fill='white' xmlns='http://www.w3.org/2000/svg'%3e%3cpath d='M12.207 4.793a1 1 0 010 1.414l-5 5a1 1 0 01-1.414 0l-2-2a1 1 0 011.414-1.414L6.5 9.086l4.293-4.293a1 1 0 011.414 0z'/%3e%3c/svg%3e");
+        }
+
+        .reset-btn {
+            margin-top: 30px;
+            background: none;
+            border: none;
+            color: #999;
+            text-decoration: underline;
+            cursor: pointer;
+            font-size: 0.9rem;
+        }
+
+        /* Monthly Grid Styles */
+        .calendar-wrapper {
+            width: 100%;
+            max-width: 100%;
+            overflow-x: auto;
+            background: var(--card);
+            border-radius: 12px;
+            padding: 15px;
+            margin-top: 30px;
+            box-shadow: 0 2px 5px rgba(0,0,0,0.05);
+        }
+        table { width: 100%; border-collapse: collapse; min-width: 300px; }
+        th, td { padding: 1px; text-align: center; font-size: 0.75rem; }
+        .day-header { font-weight: bold; color: #888; font-size: 0.7rem; }
+        .habit-row-name { text-align: left; font-weight: 600; min-width: 30px; font-size: 0.85rem; }
+        .status-cell {
+            width: 12px; height: 12px;
+            border-radius: 4px;
+            background: #f0f0f0;
+            margin: 0 auto;
+        }
+        .status-cell.done { background: var(--primary); }
+    </style>
+</head>
+<body>
+
+    <h1>Daily Habits</h1>
+    <div class="date-display" id="dateDisplay"></div>
+
+    <div class="habit-container" id="habitList">
+        </div>
+
+    <h2 style="margin-top: 30px; font-size: 1.2rem; margin-bottom: 10px;">Monthly Overview</h2>
+    <div class="calendar-wrapper" id="monthGrid"></div>
+
+    <button class="reset-btn" onclick="resetAllData()">Reset All Data</button>
+
+    <script>
+        // 1. Define your habits here
+        const habits = [
+            { id: 'read', name: '📖 Reading (20m)' },
+            { id: 'vitamins', name: '💊 Vitamins' },
+            { id: 'exercise', name: '💪 Exercise' },
+            { id: 'hobby', name: '🎨 Hobby Time' },
+            { id: 'early', name: '🌅 Wake Up Early' },
+            { id: 'cook', name: '🍳 Home Cooked Food' }
+        ];
+
+        // 2. Load data from local storage
+        // Use local time for date string to avoid timezone issues
+        const now = new Date();
+        const today = new Date(now.getTime() - (now.getTimezoneOffset() * 60000)).toISOString().split('T')[0];
+        document.getElementById('dateDisplay').textContent = new Date().toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' });
+
+        const habitContainer = document.getElementById('habitList');
+
+        function loadHabits() {
+            habitContainer.innerHTML = '';
+            habits.forEach(habit => {
+                const storageKey = `habit_${habit.id}_${today}`;
+                const streakKey = `streak_${habit.id}`;
+                
+                const isChecked = localStorage.getItem(storageKey) === 'true';
+                let currentStreak = parseInt(localStorage.getItem(streakKey) || '0');
+
+                const card = document.createElement('div');
+                card.className = 'habit-card';
+                card.innerHTML = `
+                    <div class="habit-info">
+                        <span class="habit-name">${habit.name}</span>
+                        <span class="habit-streak">🔥 ${currentStreak} day streak</span>
+                    </div>
+                    <div class="checkbox-wrapper">
+                        <input type="checkbox" 
+                            ${isChecked ? 'checked' : ''} 
+                            onchange="toggleHabit('${habit.id}', this.checked)">
+                    </div>
+                `;
+                habitContainer.appendChild(card);
+            });
+            loadMonthlyGrid();
+        }
+
+        // 3. Handle Toggles
+        function toggleHabit(id, isChecked) {
+            const storageKey = `habit_${id}_${today}`;
+            const streakKey = `streak_${id}`;
+            
+            localStorage.setItem(storageKey, isChecked);
+            
+            // Simple streak logic: If checked, add 1 (visual only for this simple version)
+            // A full streak system requires checking yesterday's data, which we can add later!
+            let streak = parseInt(localStorage.getItem(streakKey) || '0');
+            if (isChecked) {
+                localStorage.setItem(streakKey, streak + 1);
+            } else {
+                localStorage.setItem(streakKey, Math.max(0, streak - 1));
+            }
+
+            loadHabits(); // Refresh UI
+        }
+
+        function loadMonthlyGrid() {
+            const grid = document.getElementById('monthGrid');
+            const date = new Date();
+            const year = date.getFullYear();
+            const month = date.getMonth();
+            const daysInMonth = new Date(year, month + 1, 0).getDate();
+            
+            let html = '<table><thead><tr><th></th>';
+            
+            // Header (Days)
+            for (let d = 1; d <= daysInMonth; d++) {
+                const isToday = d === date.getDate();
+                html += `<th class="day-header" style="${isToday ? 'color:var(--primary); font-weight:bold;' : ''}">${d}</th>`;
+            }
+            html += '</tr></thead><tbody>';
+
+            // Rows (Habits)
+            habits.forEach(habit => {
+                html += `<tr><td class="habit-row-name" style="white-space: nowrap; padding-right: 10px;">${habit.name}</td>`;
+                for (let d = 1; d <= daysInMonth; d++) {
+                    // Create date object and format manually to YYYY-MM-DD to ensure local date accuracy
+                    const dayDate = new Date(year, month, d);
+                    const dayStr = `${dayDate.getFullYear()}-${String(dayDate.getMonth() + 1).padStart(2, '0')}-${String(dayDate.getDate()).padStart(2, '0')}`;
+                    const storageKey = `habit_${habit.id}_${dayStr}`;
+                    const isDone = localStorage.getItem(storageKey) === 'true';
+                    html += `<td><div class="status-cell ${isDone ? 'done' : ''}"></div></td>`;
+                }
+                html += '</tr>';
+            });
+            html += '</tbody></table>';
+            grid.innerHTML = html;
+        }
+
+        function resetAllData() {
+            if(confirm('Clear all habit history?')) {
+                localStorage.clear();
+                location.reload();
+            }
+        }
+
+        // Initialize
+        loadHabits();
+    </script>
+</body>
+</html>
